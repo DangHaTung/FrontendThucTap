@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { Bell, Check, X, User, LogOut, LayoutDashboard, Search, TrendingUp } from 'lucide-react';
 import { boardsApi, type BoardInvitation, type Board } from '../../api/boards';
+import { fetchWeatherByCoords, fetchWeatherByCity, type WeatherNow } from '../../api/weather';
 
 const Header = () => {
   const { isAuthenticated, username, logout, user } = useAuth();
@@ -15,7 +16,8 @@ const Header = () => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showSearchResults, setShowSearchResults] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [weather, setWeather] = useState<WeatherNow | null>(null);
+  const [weatherError, setWeatherError] = useState<string | null>(null);
   
   const notificationRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -45,6 +47,59 @@ const Header = () => {
 
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        // Try geolocation first
+        if ('geolocation' in navigator) {
+          await new Promise<void>((resolve) => {
+            navigator.geolocation.getCurrentPosition(
+              async (pos) => {
+                try {
+                  const w = await fetchWeatherByCoords(pos.coords.latitude, pos.coords.longitude);
+                  if (!cancelled) setWeather(w);
+                } catch (e: any) {
+                  // fallback to default city
+                  try {
+                    const fallback = await fetchWeatherByCity('Hanoi');
+                    if (!cancelled) setWeather(fallback);
+                  } catch (err: any) {
+                    if (!cancelled) setWeatherError(err?.message ?? 'Không lấy được thời tiết');
+                  }
+                }
+                resolve();
+              },
+              async () => {
+                // permission denied or error, fallback to city
+                try {
+                  const fallback = await fetchWeatherByCity('Hanoi');
+                  if (!cancelled) setWeather(fallback);
+                } catch (err: any) {
+                  if (!cancelled) setWeatherError(err?.message ?? 'Không lấy được thời tiết');
+                }
+                resolve();
+              },
+              { timeout: 5000 }
+            );
+          });
+        } else {
+          const w = await fetchWeatherByCity('Hanoi');
+          if (!cancelled) setWeather(w);
+        }
+      } catch (err: any) {
+        if (!cancelled) setWeatherError(err?.message ?? 'Không lấy được thời tiết');
+      }
+    };
+    load();
+
+    const interval = setInterval(load, 15 * 60 * 1000); // refresh every 15 minutes
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, []);
 
   useEffect(() => {
@@ -106,7 +161,7 @@ const Header = () => {
   };
 
   return (
-    <header className="w-full bg-white border-b border-gray-200 sticky top-0 z-50 shadow-sm">
+    <header className="w-full bg-gray-700 sticky top-0 z-50 shadow-sm">
       <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           {/* Logo */}
@@ -191,6 +246,18 @@ const Header = () => {
           <div className="hidden md:flex items-center space-x-3">
             {isAuthenticated ? (
               <>
+                {/* Weather Widget */}
+                <div className="flex items-center space-x-2 px-3 py-2 rounded-xl bg-gray-400">
+                  {weather?.iconUrl ? (
+
+                    <img src={weather.iconUrl} alt={weather.description} className="w-6 h-6" />
+                  ) : (
+                    <div className="w-6 h-6 rounded-full bg-gray-200 animate-pulse" />
+                  )}
+                  <span className="text-sm text-gray-700">
+                    hiện tại là {weather ? `${weather.temperatureC}°C` : weatherError ? '—' : '...'}
+                  </span>
+                </div>
                 {/* Notifications */}
                 <div className="relative" ref={notificationRef}>
                   <button
@@ -224,7 +291,7 @@ const Header = () => {
                       </div>
 
                       <div className="max-h-96 overflow-y-auto">
-                        {loading ? (
+                        {false ? (
                           <div className="px-4 py-8 text-center">
                             <div className="animate-spin rounded-full h-8 w-8 border-2 border-blue-600 border-t-transparent mx-auto"></div>
                           </div>
@@ -244,12 +311,12 @@ const Header = () => {
                             >
                               <div className="mb-3">
                                 <h4 className="font-bold text-gray-900 text-sm mb-1.5 line-clamp-1">
-                                  {invitation.boardId?.title || 'Board không tồn tại'}
+                                  {typeof invitation.boardId === 'object' ? invitation.boardId.title : 'Board không tồn tại'}
                                 </h4>
                                 <p className="text-xs text-gray-600">
                                   <span className="text-gray-500">Từ:</span>{' '}
                                   <span className="font-semibold text-blue-600">
-                                    {invitation.inviterId?.username || 'Unknown'}
+                                    {typeof invitation.inviterId === 'object' ? invitation.inviterId.username : 'Unknown'}
                                   </span>
                                 </p>
                                 {invitation.message && (
@@ -315,7 +382,6 @@ const Header = () => {
                   >
                     <div className="w-8 h-8 rounded-lg overflow-hidden shadow-sm group-hover:shadow-md transition-all bg-gray-200 flex items-center justify-center">
                       {user?.avatar ? (
-                        // eslint-disable-next-line @next/next/no-img-element
                         <img src={user.avatar} alt={username} className="w-full h-full object-cover" />
                       ) : (
                         <User size={16} className="text-white" strokeWidth={2.5} />
@@ -343,6 +409,12 @@ const Header = () => {
                             <p className="text-sm font-bold text-gray-900 truncate">{username}</p>
                           </div>
                         </div>
+                      </div>
+                      <div className="px-4 py-3">
+                        <Link to="/profile" className="text-sm text-gray-700 hover:text-gray-900 hover:underline flex items-center space-x-2 group">
+                          <User size={16} className="text-gray-600 group-hover:text-gray-900 transition-colors" />
+                          <span>Thông tin cá nhân</span>
+                        </Link>
                       </div>
                       <button
                         onClick={logout}

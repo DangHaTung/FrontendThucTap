@@ -16,23 +16,21 @@ class SocketService {
     });
 
     this.socket.on('connect', () => {
-      console.log('Connected to Socket.IO server');
+      // Connected to server
     });
 
-    this.socket.on('disconnect', (reason) => {
-      console.log('Disconnected from Socket.IO server:', reason);
+    this.socket.on('disconnect', (_reason: string) => {
+      // Disconnected from server
     });
 
     this.socket.on('connect_error', (error: any) => {
-      console.error('Socket.IO connection error:', error);
     });
 
-    this.socket.on('reconnect', (attemptNumber) => {
-      console.log('Reconnected to Socket.IO server after', attemptNumber, 'attempts');
+    this.socket.on('reconnect', (_attemptNumber: number) => {
+      // Reconnected to server
     });
 
     this.socket.on('reconnect_error', (error: any) => {
-      console.error('Socket.IO reconnection error:', error);
     });
 
     return this.socket;
@@ -47,19 +45,15 @@ class SocketService {
 
   joinCardRoom(cardId: string) {
     if (this.socket && this.socket.connected) {
-      console.log('Joining card room:', cardId);
       this.socket.emit('join-card', cardId);
     } else {
-      console.error('Socket not connected, cannot join room');
     }
   }
 
   leaveCardRoom(cardId: string) {
     if (this.socket && this.socket.connected) {
-      console.log('Leaving card room:', cardId);
       this.socket.emit('leave-card', cardId);
     } else {
-      console.error('Socket not connected, cannot leave room');
     }
   }
 
@@ -69,15 +63,61 @@ class SocketService {
     }
   }
 
+  offCommentAdded(callback?: (data: any) => void) {
+    if (this.socket) {
+      if (callback) {
+        this.socket.off('comment-added', callback);
+      } else {
+        this.socket.off('comment-added');
+      }
+    }
+  }
+
   onCommentUpdated(callback: (data: any) => void) {
     if (this.socket) {
       this.socket.on('comment-updated', callback);
     }
   }
 
+  offCommentUpdated(callback?: (data: any) => void) {
+    if (this.socket) {
+      if (callback) {
+        this.socket.off('comment-updated', callback);
+      } else {
+        this.socket.off('comment-updated');
+      }
+    }
+  }
+
   onCommentDeleted(callback: (data: any) => void) {
     if (this.socket) {
       this.socket.on('comment-deleted', callback);
+    }
+  }
+
+  offCommentDeleted(callback?: (data: any) => void) {
+    if (this.socket) {
+      if (callback) {
+        this.socket.off('comment-deleted', callback);
+      } else {
+        this.socket.off('comment-deleted');
+      }
+    }
+  }
+
+  onActivityAdded(callback: (activity: any) => void) {
+    if (this.socket) {
+      this.socket.on('activity_added', (data: any) => {
+        callback(data);
+      });
+    }
+  }
+
+  offActivityAdded(callback: (activity: any) => void) {
+    if (this.socket) {
+      this.socket.off('activity_added', (data: any) => {
+        callback(data);
+      });
     }
   }
 

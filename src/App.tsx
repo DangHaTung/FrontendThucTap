@@ -1,4 +1,5 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useParams, useNavigate } from "react-router-dom";
+import { Toaster } from "react-hot-toast";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import PrivateRoute from "./routes/PrivateRoute";
 
@@ -40,9 +41,7 @@ const AppRoutes = () => {
       >
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/profile" element={<Profile />} />
-        <Route path="/boards/:id" element={<BoardDetail boardId={""} onBack={function (): void {
-          throw new Error("Function not implemented.");
-        } } />} />
+        <Route path="/boards/:id" element={<BoardDetailWrapper />} />
       </Route>
 
       {/* 🔹 Route không tồn tại → quay về trang chủ */}
@@ -51,8 +50,47 @@ const AppRoutes = () => {
   );
 };
 
+function BoardDetailWrapper() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  
+  const handleBack = () => {
+    navigate('/dashboard');
+  };
+
+  if (!id) {
+    return <div>Board ID không hợp lệ</div>;
+  }
+
+  return <BoardDetail boardId={id} onBack={handleBack} />;
+}
+
 const App = () => (
   <AuthProvider>
+    <Toaster 
+      position="top-right"
+      toastOptions={{
+        duration: 3000,
+        style: {
+          background: '#363636',
+          color: '#fff',
+        },
+        success: {
+          duration: 2000,
+          iconTheme: {
+            primary: '#10b981',
+            secondary: '#fff',
+          },
+        },
+        error: {
+          duration: 3000,
+          iconTheme: {
+            primary: '#ef4444',
+            secondary: '#fff',
+          },
+        },
+      }}
+    />
     <AppRoutes />
   </AuthProvider>
 );

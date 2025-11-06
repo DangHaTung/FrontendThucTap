@@ -3,8 +3,9 @@ import api from './authApi';
 export interface Board {
   _id: string;
   title: string;
-  owner: string;
-  members: string[];
+  owner: string | { _id: string; username: string; email: string; avatar?: string };
+  members: string[] | Array<{ _id: string; username: string; email: string; avatar?: string }>;
+  admins?: string[] | Array<{ _id: string; username: string; email: string; avatar?: string }>; // Admins của board
   createdAt: string;
   updatedAt: string;
 }
@@ -15,9 +16,12 @@ export interface CreateBoardRequest {
 
 export interface BoardInvitation {
   _id: string;
-  boardId: string;
-  email: string;
+  boardId: string | { _id: string; title: string };
+  inviterId: string | { _id: string; username: string };
+  inviteeEmail: string;
+  inviteeId?: string;
   status: 'pending' | 'accepted' | 'rejected';
+  message?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -36,6 +40,18 @@ export const boardsApi = {
   // Lấy danh sách boards của user hiện tại
   getMyBoards: async (): Promise<Board[]> => {
     const response = await api.get('/boards');
+    return response.data;
+  },
+
+  // Lấy danh sách boards mà user là owner
+  getOwnedBoards: async (): Promise<Board[]> => {
+    const response = await api.get('/boards/owned');
+    return response.data;
+  },
+
+  // Lấy danh sách boards mà user được mời vào (không phải owner)
+  getJoinedBoards: async (): Promise<Board[]> => {
+    const response = await api.get('/boards/joined');
     return response.data;
   },
 
@@ -107,6 +123,18 @@ export const boardsApi = {
   // Từ chối lời mời
   rejectInvitation: async (invitationId: string): Promise<{ message: string }> => {
     const response = await api.post(`/invitations/${invitationId}/reject`);
+    return response.data;
+  },
+
+  // Promote member lên admin (chỉ owner)
+  promoteToAdmin: async (boardId: string, memberId: string): Promise<Board> => {
+    const response = await api.post(`/boards/${boardId}/promote-admin`, { memberId });
+    return response.data;
+  },
+
+  // Xóa admin khỏi board (chỉ owner)
+  removeAdmin: async (boardId: string, adminId: string): Promise<Board> => {
+    const response = await api.post(`/boards/${boardId}/remove-admin`, { adminId });
     return response.data;
   },
 };

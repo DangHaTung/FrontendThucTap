@@ -38,6 +38,17 @@ export const commentsApi = {
     return response.data;
   },
 
+  // Paginated comments for a card (optional server support)
+  getCommentsByCardPaginated: async (
+    cardId: string,
+    { limit = 10, skip = 0 }: { limit?: number; skip?: number } = {}
+  ): Promise<Comment[]> => {
+    const response = await api.get(`/comments/${cardId}` as string, {
+      params: { limit, skip }
+    } as any);
+    return response.data;
+  },
+
   // Create a new comment
   createComment: async (cardId: string, text: string): Promise<Comment> => {
     const response = await api.post(`/comments/${cardId}`, { text });

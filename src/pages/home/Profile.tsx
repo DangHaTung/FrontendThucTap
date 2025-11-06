@@ -14,6 +14,7 @@ const Profile = () => {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [username, setUsername] = useState("");
   const [avatar, setAvatar] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [saving, setSaving] = useState(false);
@@ -37,26 +38,54 @@ const Profile = () => {
   const handleSave = async () => {
     setError("");
     setSuccess("");
+    
+    // Kiểm tra mật khẩu cũ nếu có thay đổi mật khẩu
+    if (password && !currentPassword) {
+      setError("Vui lòng nhập mật khẩu hiện tại để thay đổi mật khẩu");
+      return;
+    }
+    
     if (password && password !== confirmPassword) {
       setError("Mật khẩu xác nhận không khớp");
       return;
     }
+    
     setSaving(true);
     try {
       const payload: any = { username, avatar };
       if (password) {
+        payload.currentPassword = currentPassword;
         payload.password = password;
         payload.confirmPassword = confirmPassword;
       }
+      
       const updated = await authApi.updateMe(payload);
       setMe(updated);
-      setSuccess("Cập nhật hồ sơ thành công");
-      // đồng bộ username/avatar vào context (nếu đang lưu ở localStorage)
-      if (user) {
-        const newUser = { ...user, username: updated.username, avatar: updated.avatar } as any;
-        localStorage.setItem("user", JSON.stringify(newUser));
-        setUser(newUser);
+      
+      if (password) {
+        // Nếu thay đổi mật khẩu thành công, đăng xuất và chuyển về trang đăng nhập
+        setSuccess("Cập nhật mật khẩu thành công. Bạn sẽ được đăng xuất để đăng nhập lại.");
+        setTimeout(() => {
+          // Xóa token và user khỏi localStorage
+          localStorage.removeItem("token");
+          localStorage.removeItem("user");
+          // Đăng xuất khỏi context
+          setUser(null);
+          // Chuyển về trang đăng nhập
+          window.location.href = "/login";
+        }, 2000);
+      } else {
+        setSuccess("Cập nhật hồ sơ thành công");
+        // Đồng bộ username/avatar vào context
+        if (user) {
+          const newUser = { ...user, username: updated.username, avatar: updated.avatar } as any;
+          localStorage.setItem("user", JSON.stringify(newUser));
+          setUser(newUser);
+        }
       }
+      
+      // Reset các trường mật khẩu
+      setCurrentPassword("");
       setPassword("");
       setConfirmPassword("");
     } catch (e: any) {
@@ -95,18 +124,43 @@ const Profile = () => {
               <span className="text-xs text-gray-500">Xem trước</span>
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium mb-1">Mật khẩu mới</label>
-              <input type="password" value={password} onChange={(e)=>setPassword(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+              <label className="block text-sm font-medium mb-1">Mật khẩu hiện tại</label>
+              <input 
+                type="password" 
+                value={currentPassword} 
+                onChange={(e)=>setCurrentPassword(e.target.value)} 
+                placeholder="Nhập mật khẩu hiện tại để thay đổi"
+                className="w-full border rounded-lg px-3 py-2" 
+              />
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Xác nhận mật khẩu</label>
-              <input type="password" value={confirmPassword} onChange={(e)=>setConfirmPassword(e.target.value)} className="w-full border rounded-lg px-3 py-2" />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Mật khẩu mới</label>
+                <input 
+                  type="password" 
+                  value={password} 
+                  onChange={(e)=>setPassword(e.target.value)} 
+                  placeholder="Nhập mật khẩu mới"
+                  className="w-full border rounded-lg px-3 py-2" 
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Xác nhận mật khẩu</label>
+                <input 
+                  type="password" 
+                  value={confirmPassword} 
+                  onChange={(e)=>setConfirmPassword(e.target.value)} 
+                  placeholder="Nhập lại mật khẩu mới"
+                  className="w-full border rounded-lg px-3 py-2" 
+                />
+              </div>
             </div>
           </div>
 
           <div className="flex justify-end">
+            
             <button onClick={handleSave} disabled={saving} className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-50">
               {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
             </button>

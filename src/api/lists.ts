@@ -5,6 +5,8 @@ export interface List {
   title: string;
   boardId: string;
   position: number;
+  archived: boolean;
+  archivedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -32,9 +34,20 @@ export const listsApi = {
     return response.data;
   },
 
-  // Xóa list
+  // Archive list (thay vì xóa)
   deleteList: async (boardId: string, listId: string): Promise<void> => {
     await api.delete(`/boards/${boardId}/lists/${listId}`);
+  },
+
+  // Restore list từ archive
+  restoreList: async (boardId: string, listId: string): Promise<void> => {
+    await api.post(`/boards/${boardId}/lists/${listId}/restore`);
+  },
+
+  // Lấy danh sách lists đã archive
+  getArchivedLists: async (boardId: string): Promise<List[]> => {
+    const response = await api.get(`/boards/${boardId}/lists/archived`);
+    return response.data;
   }
 };
 

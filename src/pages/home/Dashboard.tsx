@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { boardsApi, type Board } from "../../api/boards";
-import { Plus, Trash2, X, Palette, Image, Users, Clock, Star } from "lucide-react";
+import { X, Palette, Image } from "lucide-react";
+import BoardSection from "../../components/BoardSection";
 
 const BACKGROUND_COLORS = [
   { name: "Ocean Blue", value: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)" },
@@ -31,9 +32,13 @@ interface ExtendedBoard extends Board {
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
 
-  const [boards, setBoards] = useState<ExtendedBoard[]>([]);
+  const [ownedBoards, setOwnedBoards] = useState<ExtendedBoard[]>([]);
+  const [joinedBoards, setJoinedBoards] = useState<ExtendedBoard[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [ownedLoading, setOwnedLoading] = useState(false);
+  const [joinedLoading, setJoinedLoading] = useState(false);
+  const [ownedError, setOwnedError] = useState<string | null>(null);
+  const [joinedError, setJoinedError] = useState<string | null>(null);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newBoardTitle, setNewBoardTitle] = useState("");
@@ -42,14 +47,66 @@ const Dashboard: React.FC = () => {
   const [selectedImage, setSelectedImage] = useState("");
 
   useEffect(() => {
-    fetchBoards();
+    fetchAllBoards();
   }, []);
 
-  const fetchBoards = async () => {
+  const fetchAllBoards = async () => {
     try {
       setLoading(true);
-      setError(null);
-      const data = await boardsApi.getMyBoards();
+      setOwnedError(null);
+      setJoinedError(null);
+      
+      const [ownedData, joinedData] = await Promise.all([
+        boardsApi.getOwnedBoards(),
+        boardsApi.getJoinedBoards()
+      ]);
+      
+      const ownedWithBackground = ownedData.map((board) => {
+        const savedBg = localStorage.getItem(`board-bg-${board._id}`);
+        if (savedBg) {
+          try {
+            const bg = JSON.parse(savedBg);
+            if (typeof bg === 'string') {
+              return { ...board, backgroundImage: bg };
+            }
+            return { ...board, ...bg };
+          } catch {
+            return { ...board, backgroundImage: savedBg };
+          }
+        }
+        return board;
+      });
+
+      const joinedWithBackground = joinedData.map((board) => {
+        const savedBg = localStorage.getItem(`board-bg-${board._id}`);
+        if (savedBg) {
+          try {
+            const bg = JSON.parse(savedBg);
+            if (typeof bg === 'string') {
+              return { ...board, backgroundImage: bg };
+            }
+            return { ...board, ...bg };
+          } catch {
+            return { ...board, backgroundImage: savedBg };
+          }
+        }
+        return board;
+      });
+      
+      setOwnedBoards(ownedWithBackground);
+      setJoinedBoards(joinedWithBackground);
+    } catch (err: any) {
+      setOwnedError(err.message || "Không thể tải danh sách bảng");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchOwnedBoards = async () => {
+    try {
+      setOwnedLoading(true);
+      setOwnedError(null);
+      const data = await boardsApi.getOwnedBoards();
       
       const boardsWithBackground = data.map((board) => {
         const savedBg = localStorage.getItem(`board-bg-${board._id}`);
@@ -67,11 +124,41 @@ const Dashboard: React.FC = () => {
         return board;
       });
       
-      setBoards(boardsWithBackground);
+      setOwnedBoards(boardsWithBackground);
     } catch (err: any) {
-      setError(err.message || "Không thể tải danh sách bảng");
+      setOwnedError(err.message || "Không thể tải bảng của bạn");
     } finally {
-      setLoading(false);
+      setOwnedLoading(false);
+    }
+  };
+
+  const fetchJoinedBoards = async () => {
+    try {
+      setJoinedLoading(true);
+      setJoinedError(null);
+      const data = await boardsApi.getJoinedBoards();
+      
+      const boardsWithBackground = data.map((board) => {
+        const savedBg = localStorage.getItem(`board-bg-${board._id}`);
+        if (savedBg) {
+          try {
+            const bg = JSON.parse(savedBg);
+            if (typeof bg === 'string') {
+              return { ...board, backgroundImage: bg };
+            }
+            return { ...board, ...bg };
+          } catch {
+            return { ...board, backgroundImage: savedBg };
+          }
+        }
+        return board;
+      });
+      
+      setJoinedBoards(boardsWithBackground);
+    } catch (err: any) {
+      setJoinedError(err.message || "Không thể tải bảng được mời");
+    } finally {
+      setJoinedLoading(false);
     }
   };
 
@@ -90,7 +177,7 @@ const Dashboard: React.FC = () => {
       };
       localStorage.setItem(`board-bg-${newBoard._id}`, JSON.stringify(backgroundData));
       
-      setBoards([...boards, { ...newBoard, ...backgroundData }]);
+      setOwnedBoards([...ownedBoards, { ...newBoard, ...backgroundData }]);
       
       resetModalState();
       setShowCreateModal(false);
@@ -115,7 +202,7 @@ const Dashboard: React.FC = () => {
 
     try {
       await boardsApi.deleteBoard(boardId);
-      setBoards(boards.filter((b) => b._id !== boardId));
+      setOwnedBoards(ownedBoards.filter((b) => b._id !== boardId));
       localStorage.removeItem(`board-bg-${boardId}`);
     } catch (err) {
       alert("Không thể xóa bảng");
@@ -140,134 +227,42 @@ const Dashboard: React.FC = () => {
             <div>
               <h1 className="text-4xl font-bold text-gray-900 mb-2">Bảng của bạn</h1>
               <p className="text-gray-600">
-                {loading ? "Đang tải..." : `${boards.length} ${boards.length === 1 ? "bảng" : "bảng"}`}
+                {loading ? "Đang tải..." : `${ownedBoards.length + joinedBoards.length} ${ownedBoards.length + joinedBoards.length === 1 ? "bảng" : "bảng"} tổng cộng`}
               </p>
             </div>
-            
-            {!loading && boards.length > 0 && (
-              <button
-                onClick={() => setShowCreateModal(true)}
-                className="inline-flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-6 py-3 rounded-xl font-semibold transition-all shadow-lg hover:shadow-xl hover:scale-105"
-              >
-                <Plus size={20} strokeWidth={2.5} />
-                Tạo bảng mới
-              </button>
-            )}
           </div>
         </div>
 
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-32">
-            <div className="relative">
-              <div className="animate-spin rounded-full h-16 w-16 border-4 border-blue-600 border-t-transparent"></div>
-              <div className="absolute inset-0 animate-ping rounded-full h-16 w-16 border-4 border-blue-400 border-t-transparent opacity-20"></div>
-            </div>
-            <p className="text-gray-600 mt-6 font-medium text-lg">Đang tải bảng...</p>
-          </div>
-        ) : error ? (
-          <div className="max-w-md mx-auto mt-20">
-            <div className="bg-white rounded-2xl shadow-xl p-8 border-t-4 border-red-500">
-              <div className="text-center">
-                <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <X size={32} className="text-red-600" />
-                </div>
-                <h3 className="text-xl font-bold text-gray-900 mb-2">Đã xảy ra lỗi</h3>
-                <p className="text-gray-600 mb-6">{error}</p>
-                <button
-                  onClick={fetchBoards}
-                  className="px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-semibold transition-colors shadow-lg hover:shadow-xl"
-                >
-                  Thử lại
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : boards.length === 0 ? (
-          <div className="text-center py-20">
-            <div className="max-w-md mx-auto">
-              <div className="relative mb-8">
-                <div className="w-32 h-32 bg-gradient-to-br from-blue-100 to-indigo-100 rounded-3xl flex items-center justify-center mx-auto shadow-2xl">
-                  <Star size={56} className="text-blue-600" strokeWidth={1.5} />
-                </div>
-                <div className="absolute -top-2 -right-2 w-24 h-24 bg-gradient-to-br from-purple-200 to-pink-200 rounded-full opacity-40 animate-pulse"></div>
-              </div>
-              <h3 className="text-3xl font-bold text-gray-900 mb-4">
-                Bắt đầu hành trình của bạn
-              </h3>
-              <p className="text-gray-600 mb-10 text-lg leading-relaxed">
-                Tạo bảng đầu tiên để tổ chức công việc,<br />quản lý dự án và cộng tác hiệu quả
-              </p>
-              <button
-                onClick={() => setShowCreateModal(true)}
-                className="inline-flex items-center gap-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-8 py-4 rounded-xl font-semibold text-lg transition-all shadow-xl hover:shadow-2xl hover:scale-105"
-              >
-                <Plus size={24} strokeWidth={2.5} />
-                Tạo bảng đầu tiên
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {boards.map((board) => (
-              <article
-                key={board._id}
-                onClick={() => handleOpenBoard(board)}
-                className="group relative h-40 rounded-2xl overflow-hidden cursor-pointer transition-all duration-300 hover:scale-105 hover:shadow-2xl shadow-lg"
-                style={{
-                  background: board.backgroundImage
-                    ? `url(${board.backgroundImage})`
-                    : board.backgroundColor || BACKGROUND_COLORS[0].value,
-                  backgroundSize: "cover",
-                  backgroundPosition: "center",
-                }}
-              >
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent group-hover:from-black/90 transition-all"></div>
-                
-                <div className="relative h-full p-5 flex flex-col justify-between">
-                  <h3 className="font-bold text-white text-xl drop-shadow-lg line-clamp-2 leading-tight">
-                    {board.title}
-                  </h3>
+        {/* Owned Boards Section */}
+        <BoardSection
+          title="Bảng của tôi"
+          boards={ownedBoards}
+          loading={ownedLoading}
+          error={ownedError}
+          onRefresh={fetchOwnedBoards}
+          onCreateBoard={() => setShowCreateModal(true)}
+          onOpenBoard={handleOpenBoard}
+          onDeleteBoard={handleDeleteBoard}
+          showCreateButton={true}
+          emptyMessage="Chưa có bảng nào"
+          emptyDescription="Tạo bảng đầu tiên để tổ chức công việc và quản lý dự án của bạn"
+          isOwnedSection={true}
+        />
 
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs text-white/95 font-semibold">
-                      <span className="flex items-center gap-1.5 bg-white/25 backdrop-blur-md px-3 py-1.5 rounded-lg shadow-sm">
-                        <Users size={14} strokeWidth={2.5} />
-                        {board.members.length}
-                      </span>
-                      <span className="flex items-center gap-1.5 bg-white/25 backdrop-blur-md px-3 py-1.5 rounded-lg shadow-sm">
-                        <Clock size={14} strokeWidth={2.5} />
-                        {new Date(board.createdAt).toLocaleDateString("vi-VN", { day: "numeric", month: "numeric" })}
-                      </span>
-                    </div>
-
-                    <button
-                      onClick={(e) => handleDeleteBoard(board._id, e)}
-                      className="opacity-0 group-hover:opacity-100 transition-all bg-red-500/90 backdrop-blur-sm hover:bg-red-600 text-white p-2.5 rounded-lg shadow-lg transform hover:scale-110"
-                      title="Xóa bảng"
-                    >
-                      <Trash2 size={16} strokeWidth={2.5} />
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
-            
-            {/* Create New Board Card */}
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="h-40 rounded-2xl border-3 border-dashed border-gray-300 hover:border-blue-500 bg-white/50 hover:bg-blue-50/80 backdrop-blur-sm transition-all duration-300 hover:scale-105 hover:shadow-xl shadow-md group"
-            >
-              <div className="h-full flex flex-col items-center justify-center gap-3">
-                <div className="w-14 h-14 rounded-full bg-gradient-to-br from-blue-100 to-indigo-100 group-hover:from-blue-200 group-hover:to-indigo-200 flex items-center justify-center transition-all group-hover:scale-110 shadow-md">
-                  <Plus size={28} className="text-blue-600 group-hover:text-blue-700" strokeWidth={2.5} />
-                </div>
-                <span className="text-gray-600 group-hover:text-blue-700 font-semibold text-base transition-colors">
-                  Tạo bảng mới
-                </span>
-              </div>
-            </button>
-          </div>
-        )}
+        {/* Joined Boards Section */}
+        <BoardSection
+          title="Bảng được mời"
+          boards={joinedBoards}
+          loading={joinedLoading}
+          error={joinedError}
+          onRefresh={fetchJoinedBoards}
+          onCreateBoard={() => setShowCreateModal(true)}
+          onOpenBoard={handleOpenBoard}
+          showCreateButton={false}
+          emptyMessage="Chưa được mời vào bảng nào"
+          emptyDescription="Bạn sẽ thấy các bảng mà người khác mời bạn tham gia ở đây"
+          isOwnedSection={false}
+        />
       </main>
 
       {/* Create Board Modal */}
